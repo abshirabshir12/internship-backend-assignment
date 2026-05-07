@@ -2,7 +2,7 @@
   "name": "@buyanyautopart/api-db",
   "type": "module",
   "exports": {
-    "./db": "./src/index.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "db:generate": "dotenv -e ../../.env -- bun drizzle-kit generate",

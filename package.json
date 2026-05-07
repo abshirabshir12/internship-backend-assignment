@@ -2,12 +2,11 @@
   "name": "@buyanyautopart/monorepo",
   "private": true,
   "scripts": {
+    "dev": "turbo run dev",
     "auth:dev": "dotenv -e .env -- turbo run dev --filter=@buyanyautopart/auth",
     "api:dev": "dotenv -e .env -- turbo run dev --filter=@buyanyautopart/api",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "check-types": "turbo run check-types",
-    "auth:db:migrate": "dotenv -e .env -- turbo run db:generate --filter=@buyanyautopart/auth",
-    "api:db:migrate": "dotenv -e .env -- turbo run db:migrate --filter=@buyanyautopart/api"
+    "check-types": "turbo run check-types"
   },
   "devDependencies": {
     "prettier": "^3.7.4",
