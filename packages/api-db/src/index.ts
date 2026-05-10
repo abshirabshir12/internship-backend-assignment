@@ -1,10 +1,11 @@
-import 'dotenv/config';
-
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import * as schema from './schema';
 
-const db = drizzle(process.env.API_DATABASE_URL!, {
-  schema,
+const pool = new Pool({
+  connectionString: 'postgresql://postgres:postgres@localhost:5432/api',
 });
+
+const db = drizzle(pool, { schema });
 
 export default db;
