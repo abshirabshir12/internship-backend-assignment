@@ -1,133 +1,224 @@
-# Internship Backend Assignment (BuyAnyAutoPart)
+# BuyAnyAutoPart — Backend Assignment
 
-This repository is a **backend assignment for an internship**.
+> A two-server authentication + resource API built with Hono, Better Auth, Drizzle ORM, and PostgreSQL.
 
-It provides boilerplate for an authentication + resource server setup:
+---
 
-- **`apps/auth`**: Authentication server built with **Better Auth**
-- **`apps/api`**: Resource server (API) that must **only return protected data if the access token is validated**
-- **Database/ORM**: **PostgreSQL** with **Drizzle ORM** for creating/fetching records
+## What This Project Does
 
-Most of the boilerplate is already implemented. The assignment focuses on:
+This project implements a secure backend system split across two independent servers:
 
-- Implementing the **Better Auth** authentication server in `apps/auth`
-- Implementing **resource endpoints** in `apps/api`
-- Implementing **access token verification** in `apps/api` so protected routes require a valid token
+| Server | Port | Responsibility |
+|--------|------|----------------|
+| `apps/auth` | 3000 | Handles user registration, login, and token issuance |
+| `apps/api` | 3001 | Serves protected resources — only accessible with a valid token |
 
-## Architecture (High-Level)
+A client must first authenticate against the auth server to receive a signed access token. Every subsequent request to the API server must include that token in the `Authorization` header. If the token is missing, invalid, or expired — the request is rejected with a `401 Unauthorized` response.
 
-1. A client authenticates against **`apps/auth`** (Better Auth).
-2. The client receives an **access token**.
-3. The client calls **`apps/api`** and provides the access token (typically via `Authorization: Bearer <token>`).
-4. **`apps/api`** verifies the token. If valid, it returns protected data; if invalid, it rejects the request.
+---
 
-## Getting Started (Local Development)
+## Architecture
 
-## Prerequisites
-
-This repo uses **Bun** as the package manager/runtime.
-
-### Install Bun (if missing)
-
-Check if Bun is installed:
-
-```bash
-bun --version
+```
+Client
+  │
+  ├──► POST /api/auth/sign-up     ──► apps/auth (port 3000)
+  ├──► POST /api/auth/sign-in     ──► apps/auth (port 3000)
+  │         └── returns signed access token
+  │
+  └──► GET  /projects             ──► apps/api (port 3001)
+            │   Authorization: Bearer <token>
+            │
+            ├── requireAuth middleware
+            │     └── forwards token to apps/auth /api/auth/get-session
+            │           ├── valid   → request continues ✅
+            │           └── invalid → 401 Unauthorized ❌
+            │
+            └── returns data from PostgreSQL via Drizzle ORM
 ```
 
-If it’s not installed:
+---
 
-- **Linux/macOS (recommended)**:
+## Tech Stack
 
-```bash
-curl -fsSL https://bun.sh/install | bash
+- **Runtime** — [Bun](https://bun.sh/)
+- **HTTP Framework** — [Hono](https://hono.dev/)
+- **Authentication** — [Better Auth](https://www.better-auth.com/) with Bearer plugin
+- **Database** — PostgreSQL (via Docker)
+- **ORM** — [Drizzle ORM](https://orm.drizzle.team/)
+- **Monorepo** — [Turborepo](https://turbo.build/)
+
+---
+
+## Project Structure
+
+```
+internship-backend-assignment/
+├── apps/
+│   ├── auth/               # Authentication server (port 3000)
+│   │   └── src/
+│   │       ├── auth.ts     # Better Auth configuration
+│   │       └── index.ts    # Hono server — mounts auth routes
+│   └── api/                # Resource server (port 3001)
+│       └── src/
+│           └── index.ts    # Protected endpoints + auth middleware
+├── packages/
+│   ├── auth-db/            # Drizzle config + schema for auth database
+│   └── api-db/             # Drizzle config + schema for API database
+└── docker-compose.development.yml
 ```
 
-Then restart your shell (or run the command printed by the installer) and re-check:
+---
+
+## API Endpoints
+
+### Auth Server — `http://localhost:3000`
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/auth/sign-up/email` | Register a new user | No |
+| `POST` | `/api/auth/sign-in/email` | Login and receive a token | No |
+| `GET`  | `/api/auth/get-session` | Validate a session token | Bearer token |
+
+### API Server — `http://localhost:3001`
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET`  | `/` | Health check | No |
+| `GET`  | `/projects` | List your projects | ✅ Yes |
+| `POST` | `/projects` | Create a new project | ✅ Yes |
+| `GET`  | `/projects/:id/tasks` | List tasks in a project | ✅ Yes |
+| `POST` | `/projects/:id/tasks` | Create a task in a project | ✅ Yes |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- [Bun](https://bun.sh/) `>= 1.3.13`
+- [Docker Desktop](https://www.docker.com/products/docker-desktop)
+
+### 1. Clone the repository
 
 ```bash
-bun --version
+git clone https://github.com/buyanyautopart/internship-backend-assignment.git
+cd internship-backend-assignment
 ```
 
-- **Windows**: install via `powershell` using the instructions at `https://bun.sh/`, then reopen your terminal and run:
-
-```bash
-bun --version
-```
-
-### 1) Start infrastructure with Docker Compose
-
-From the repo root, start the development services (e.g. Postgres):
-
-```bash
-docker compose -f docker-compose.development.yml up -d
-```
-
-If you need to stop everything later:
-
-```bash
-docker compose -f docker-compose.development.yml down
-```
-
-### 2) Configure environment variables
-
-Create/update your `.env` at the repo root (and/or per-app env files if your setup expects them).
-
-### 3) Install dependencies
-
-From the repo root:
+### 2. Install dependencies
 
 ```bash
 bun install
 ```
 
-### 4) Run database migrations (Drizzle)
+### 3. Configure environment variables
 
-After Postgres is running, apply migrations so the database schema is ready.
+Create a `.env` file in the repo root:
 
-Run the migration command configured in this repo (commonly one of the following):
-
-```bash
-cd packages/{auth,api}-db
-bun run db:migrate
+```env
+AUTH_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/auth
+API_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/api
+BETTER_AUTH_SECRET=supersecretlocaldevkey1234567890ab
 ```
 
-### 5) Start the services
-
-Start the auth server and API server in development mode using the repo’s scripts, typically:
+### 4. Start the database
 
 ```bash
-bun run dev
+docker compose -f docker-compose.development.yml up -d
 ```
 
-If they are separate:
+Create the two databases:
 
 ```bash
+docker exec -it internship-backend-assignment-db-1 psql -U postgres -c "CREATE DATABASE auth;"
+docker exec -it internship-backend-assignment-db-1 psql -U postgres -c "CREATE DATABASE api;"
+```
+
+### 5. Run migrations
+
+```bash
+cd packages/auth-db && bun run db:migrate
+cd ../api-db && bun run db:migrate
+cd ../..
+```
+
+### 6. Start the servers
+
+In two separate terminal windows:
+
+```bash
+# Terminal 1 — Auth server
 bun run auth:dev
+
+# Terminal 2 — API server
+cd apps/api && bun src/index.ts
 ```
+
+---
+
+## Testing the API
+
+### Register a user
 
 ```bash
-bun run api:dev
+curl -X POST http://localhost:3000/api/auth/sign-up/email \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@test.com","password":"password123","name":"Test User"}'
 ```
 
-## What You’ll Implement
+### Login and get your token
 
-### Authentication server (`apps/auth`)
+```bash
+curl -X POST http://localhost:3000/api/auth/sign-in/email \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@test.com","password":"password123"}'
+```
 
-- Configure Better Auth with the chosen auth methods/providers
-- Ensure tokens are minted as expected for the resource server to validate
-- Provide the necessary auth endpoints for login/session/token flows
+> Copy the token from the `set-auth-token` response header — this is your signed Bearer token.
 
-### Resource server (`apps/api`)
+### Access a protected route
 
-- Add the required resource endpoints for the assignment
-- Protect endpoints by validating the access token:
-  - Reject missing/invalid/expired tokens
-  - Allow valid tokens through
-- Use Drizzle ORM to create and fetch records from Postgres
+```bash
+# ✅ With a valid token — returns 200
+curl http://localhost:3001/projects \
+  -H "Authorization: Bearer <your_token>"
 
-## Notes
+# ❌ Without a token — returns 401
+curl http://localhost:3001/projects
+```
 
-- The intended design is **strict separation**: `apps/auth` is the auth authority; `apps/api` trusts it by verifying tokens.
-- If something doesn’t run, double-check `.env` values, Docker Compose services, and that migrations have been applied.
+---
 
+## Key Design Decisions
+
+**Why two separate servers?**
+The auth server is the single source of truth for identity. The API server never stores or issues tokens — it only verifies them. This means if a session is revoked on the auth server, the API immediately reflects that. Neither server is over-privileged.
+
+**Why middleware for auth?**
+The `requireAuth` middleware is written once and applied to every protected route. This keeps auth logic completely separate from business logic — routes only need to worry about what data to return, not whether the caller is allowed to be there.
+
+**Why Drizzle ORM?**
+The database schema is defined in TypeScript, which means it is version-controlled, type-safe, and reproducible. Any developer can clone the repo, run migrations, and have an identical database in seconds.
+
+**Why Docker for the database?**
+Docker ensures every developer gets an identical PostgreSQL environment with a single command. No global installs, no version conflicts, no "works on my machine" issues.
+
+---
+
+## Database Schema
+
+### Auth Database
+- `user` — registered users
+- `session` — active sessions with expiry
+- `account` — linked auth providers
+- `verification` — email verification tokens
+
+### API Database
+- `project` — projects with owner and description
+- `project_member` — members per project with roles (`owner` / `member`)
+- `task` — tasks within projects with status (`todo` / `in_progress` / `done`)
+
+---
+
+*Built as part of the BuyAnyAutoPart backend internship assignment.*
